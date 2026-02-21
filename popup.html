@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <style>
+        body {
+            width: 280px;
+            padding: 20px;
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background: linear-gradient(135deg, #1a0b2e, #2d1b4e);
+            color: #ffffff;
+            user-select: none;
+            overflow: hidden;
+            border: 1px solid #4a148c;
+        }
+
+        /* Title with Gradient Text */
+        h2 {
+            margin: 0 0 20px 0;
+            font-size: 18px;
+            text-align: center;
+            background: linear-gradient(90deg, #e1bee7, #00bfff);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-weight: 800;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            padding-bottom: 10px;
+            border-bottom: 2px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .control-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            background: rgba(255, 255, 255, 0.05);
+            padding: 12px 15px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .status-text {
+            font-size: 14px;
+            font-weight: 600;
+            color: #e0e0e0;
+        }
+
+        /* Cool Toggle Switch */
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 50px;
+            height: 26px;
+        }
+
+        .switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #3e3e3e;
+            transition: .3s;
+            border-radius: 34px;
+            box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5);
+        }
+
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 20px;
+            width: 20px;
+            left: 3px;
+            bottom: 3px;
+            background-color: white;
+            transition: .3s;
+            border-radius: 50%;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+        }
+
+        input:checked+.slider {
+            background: linear-gradient(90deg, #7c4dff, #00bfff);
+            /* Purple to Blue */
+            box-shadow: 0 0 10px rgba(124, 77, 255, 0.5);
+        }
+
+        input:checked+.slider:before {
+            transform: translateX(24px);
+            background-color: #fff;
+        }
+
+        /* Creator Badge */
+        .creator-badge {
+            margin-top: 15px;
+            text-align: center;
+            font-size: 11px;
+            color: #888;
+            font-weight: 500;
+            letter-spacing: 0.5px;
+            background: rgba(0, 0, 0, 0.2);
+            padding: 8px;
+            border-radius: 8px;
+            border: 1px dashed rgba(255, 255, 255, 0.1);
+        }
+
+        .creator-name {
+            color: #00bfff;
+            font-weight: bold;
+            text-shadow: 0 0 5px rgba(0, 191, 255, 0.3);
+        }
+
+        .footer {
+            font-size: 10px;
+            color: #666;
+            /* faint text */
+            text-align: center;
+            margin-top: 5px;
+        }
+
+        /* Quality Dropdown Styling */
+        .quality-dropdown {
+            background: rgba(0, 0, 0, 0.3);
+            color: #fff;
+            border: 1px solid #7c4dff;
+            border-radius: 8px;
+            padding: 5px 10px;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: bold;
+            outline: none;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-align: center;
+        }
+
+        .quality-dropdown:hover,
+        .quality-dropdown:focus {
+            border-color: #00bfff;
+            box-shadow: 0 0 8px rgba(0, 191, 255, 0.4);
+            background: rgba(0, 0, 0, 0.5);
+        }
+
+        .quality-dropdown option {
+            background-color: #2d1b4e;
+            color: #fff;
+        }
+    </style>
+</head>
+
+<body>
+    <h2>YT Volume Control</h2>
+
+    <div class="control-row">
+        <span class="status-text">Volume Panel</span>
+        <label class="switch">
+            <input type="checkbox" id="toggle-enable" checked>
+            <span class="slider"></span>
+        </label>
+    </div>
+
+    <!-- Auto-Reload on Error -->
+    <div class="control-row">
+        <span class="status-text">Auto-Reload</span>
+        <label class="switch">
+            <input type="checkbox" id="toggle-autoreload" checked>
+            <span class="slider"></span>
+        </label>
+    </div>
+
+    <!-- Quality Selection -->
+    <div class="control-row">
+        <div style="display: flex; flex-direction: column;">
+            <span class="status-text">Quality Lock</span>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 8px;">
+            <select id="quality-select" class="quality-dropdown">
+                <option value="highres">8K</option>
+                <option value="hd2160">4K</option>
+                <option value="hd1440">1440p</option>
+                <option value="hd1080">1080p</option>
+                <option value="hd720">720p</option>
+                <option value="large">480p</option>
+                <option value="medium">360p</option>
+                <option value="small">240p</option>
+                <option value="tiny">144p</option>
+                <option value="auto">Auto</option>
+            </select>
+
+            <label class="switch" style="transform: scale(0.9);">
+                <input type="checkbox" id="toggle-quality" checked>
+                <span class="slider"></span>
+            </label>
+        </div>
+    </div>
+
+    <div class="creator-badge">
+        Created by <span class="creator-name">Alex_GPEG</span>
+    </div>
+
+    <script src="popup.js"></script>
+</body>
+
+</html>
