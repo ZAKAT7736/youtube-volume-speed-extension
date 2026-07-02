@@ -180,3 +180,8 @@
     -webkit-appearance: none;
     margin: 0;
 }
+
+/* Anti-Shorts Features */
+html.yt-anti-shorts-enabled ytd-reel-shelf-renderer {
+    display: none !important;
+}

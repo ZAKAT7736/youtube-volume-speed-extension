@@ -3,9 +3,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const qualitySelect = document.getElementById('quality-select');
     const qualityToggle = document.getElementById('toggle-quality');
     const autoReloadToggle = document.getElementById('toggle-autoreload');
+    const antishortsToggle = document.getElementById('toggle-antishorts');
 
     // Load saved state
-    chrome.storage.local.get(['ytVolumeEnabled', 'ytQuality', 'ytQualityEnabled', 'ytAutoReload'], (result) => {
+    chrome.storage.local.get(['ytVolumeEnabled', 'ytQuality', 'ytQualityEnabled', 'ytAutoReload', 'ytAntiShorts'], (result) => {
         // Toggle State
         if (result.ytVolumeEnabled === undefined) {
             toggle.checked = true;
@@ -28,6 +29,9 @@ document.addEventListener('DOMContentLoaded', () => {
         // Auto-Reload Toggle State (default ON)
         autoReloadToggle.checked = (result.ytAutoReload !== false);
 
+        // Anti-Shorts Toggle State (default ON)
+        antishortsToggle.checked = (result.ytAntiShorts !== false);
+
         // Initial UI State
         updateQualityUI();
     });
@@ -45,6 +49,14 @@ document.addEventListener('DOMContentLoaded', () => {
         const isEnabled = autoReloadToggle.checked;
         chrome.storage.local.set({ ytAutoReload: isEnabled });
         notifyContent({ action: 'toggle_autoreload', enabled: isEnabled });
+    });
+
+    // Save Anti-Shorts Toggle
+    antishortsToggle.addEventListener('change', () => {
+        const isEnabled = antishortsToggle.checked;
+        chrome.storage.local.set({ ytAntiShorts: isEnabled }, () => {
+            notifyContent({ action: 'toggle_antishorts', enabled: isEnabled });
+        });
     });
 
     // Save Quality Toggle

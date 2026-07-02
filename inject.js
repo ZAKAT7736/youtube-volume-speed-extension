@@ -1,159 +1,170 @@
-// YT Quality Control - v23 (Speed Optimized)
-// v23 Changes:
-// - "Blind Pre-Fire": Attempts to suggest quality (setPlaybackQuality) IMMEDIATELY when player is found, even if metadata isn't ready. This beats the "1080p -> 480p" delay.
-// - "Hyper-Fast Poll": Initialization polls every 20ms (vs 100ms) for shorter reaction time.
-// - Keeps the "Safe Wait" for the hard lock (setPlaybackQualityRange) to prevent blank UI.
-// - This hybrid approach gives maximum speed with maximum safety.
+// YT Quality Control - v24 (Aggressive Lock)
 
 (function () {
-    console.log('[YT Quality] v23 Speed Optimized');
+    console.log('[YT Quality] v24 Aggressive Lock Started');
 
     let player = null;
-    let desiredQuality = window.YT_EXT_INITIAL_QUALITY || 'auto';
+    window._ext_desired_quality = window.YT_EXT_INITIAL_QUALITY || 'auto';
+    window._ext_actual_quality = 'auto'; // What we actually apply
 
-    // Core State
-    let isActive = false;
-    let loopTimer = null;
-    let initTimer = null;
+    let lastSeekTime = 0;
 
-    if (desiredQuality === 'undefined' || desiredQuality === 'null') desiredQuality = 'auto';
+    if (window._ext_desired_quality === 'undefined' || window._ext_desired_quality === 'null') {
+        window._ext_desired_quality = 'auto';
+    }
 
-    // --- 1. The Enforcer ---
-    // Returns true if successfully enforced (or sleeping), false if needs retry (loading).
-    function enforce(forceSeek = false) {
-        if (!player) player = document.getElementById('movie_player');
+    // Helper: Map desired quality to closest available
+    function getRealTargetQuality(desired, available) {
+        if (!available || available.length === 0) return desired;
+        if (available.indexOf(desired) !== -1) return desired;
 
-        // A. AUTO MODE (Dormancy)
-        if (desiredQuality === 'auto') {
-            if (isActive) {
-                if (player && player.setPlaybackQualityRange) {
-                    player.setPlaybackQualityRange('tiny', 'highres'); // Unlock
+        const qOrder = ["highres", "hd2160", "hd1440", "hd1080", "hd720", "large", "medium", "small", "tiny"];
+        let desiredIndex = qOrder.indexOf(desired);
+        if (desiredIndex !== -1) {
+            for (let i = desiredIndex + 1; i < qOrder.length; i++) {
+                if (available.indexOf(qOrder[i]) !== -1) {
+                    return qOrder[i];
                 }
-                shutdown();
             }
-            return true;
+        }
+        return available[0] || desired;
+    }
+
+    // Proxy the player API for absolute lock
+    function hookPlayer(p) {
+        if (p && !p._extHooked) {
+            p._extHooked = true;
+
+            p._originalSetPlaybackQuality = p.setPlaybackQuality;
+            if (p._originalSetPlaybackQuality) {
+                p.setPlaybackQuality = function (q) {
+                    if (window._ext_desired_quality !== 'auto') {
+                        const t = window._ext_actual_quality !== 'auto' ? window._ext_actual_quality : window._ext_desired_quality;
+                        return p._originalSetPlaybackQuality.call(this, t);
+                    }
+                    return p._originalSetPlaybackQuality.apply(this, arguments);
+                };
+            }
+
+            p._originalSetPlaybackQualityRange = p.setPlaybackQualityRange;
+            if (p._originalSetPlaybackQualityRange) {
+                p.setPlaybackQualityRange = function (start, end) {
+                    if (window._ext_desired_quality !== 'auto') {
+                        const t = window._ext_actual_quality !== 'auto' ? window._ext_actual_quality : window._ext_desired_quality;
+                        return p._originalSetPlaybackQualityRange.call(this, t, t);
+                    }
+                    return p._originalSetPlaybackQualityRange.apply(this, arguments);
+                };
+            }
+        }
+    }
+
+    function applyQuality(forceSeek = false) {
+        if (!player) return;
+
+        // Auto Mode Cleanup
+        if (window._ext_desired_quality === 'auto') {
+            if (window._ext_actual_quality !== 'auto') {
+                // Previously locked, now unlocking
+                if (player._originalSetPlaybackQualityRange) {
+                    player._originalSetPlaybackQualityRange.call(player, 'tiny', 'highres');
+                } else if (player.setPlaybackQualityRange) {
+                    player.setPlaybackQualityRange('tiny', 'highres');
+                }
+                window._ext_actual_quality = 'auto';
+            }
+            return;
         }
 
-        // B. ACTIVE MODE
-        if (!isActive) {
-            isActive = true;
-            startLoop();
-            bindEvents();
-        }
+        const available = player.getAvailableQualityLevels ? player.getAvailableQualityLevels() : [];
+        if (!available.length) return;
 
-        if (!player || !player.getPlaybackQuality) return false;
+        window._ext_actual_quality = getRealTargetQuality(window._ext_desired_quality, available);
+        const target = window._ext_actual_quality;
 
-        // C. BLIND PRE-FIRE (The Speed Hack)
-        // Suggest quality immediately. This is safe to call early.
-        if (player.setPlaybackQuality) {
-            player.setPlaybackQuality(desiredQuality);
-        }
+        // Check if YouTube's localStorage was secretly changed by UI or auto mechanism
+        let isMismatch = false;
+        try {
+            let localQ = window.localStorage.getItem('yt-player-quality');
+            let parsed = localQ ? JSON.parse(localQ) : null;
+            if (!parsed || parsed.data !== target) {
+                isMismatch = true;
+            }
+        } catch (e) { }
 
-        // D. Availability Check (The Safety Net)
-        // We only proceed to LOCK (Range) if we have data.
-        let available = [];
-        if (player.getAvailableQualityLevels) {
-            available = player.getAvailableQualityLevels();
-        }
+        if (isMismatch || forceSeek) {
+            // 1. Force LocalStorage explicitly so YouTube's UI synchronizes
+            try {
+                const qString = JSON.stringify({
+                    data: target,
+                    expiration: Date.now() + 2592000000,
+                    creation: Date.now()
+                });
+                window.localStorage.setItem('yt-player-quality', qString);
+                window.dispatchEvent(new StorageEvent('storage', {
+                    key: 'yt-player-quality',
+                    newValue: qString,
+                    storageArea: window.localStorage
+                }));
+            } catch (e) { }
 
-        if (!available || available.length === 0) {
-            return false; // Loop continues until this populates
-        }
+            // 2. Lock it down tightly via internal originals bypass (Bypassing our own hooks)
+            if (player._originalSetPlaybackQualityRange) {
+                player._originalSetPlaybackQualityRange.call(player, target, target);
+            } else if (player.setPlaybackQualityRange) {
+                player.setPlaybackQualityRange(target, target);
+            }
 
-        // E. Validate & Lock
-        if (available.indexOf(desiredQuality) === -1) {
-            return true; // Validly finished (not supported)
-        }
+            if (player._originalSetPlaybackQuality) {
+                player._originalSetPlaybackQuality.call(player, target);
+            } else if (player.setPlaybackQuality) {
+                player.setPlaybackQuality(target);
+            }
 
-        // Lock It Down
-        if (player.setPlaybackQualityRange) {
-            player.setPlaybackQualityRange(desiredQuality, desiredQuality);
-        }
-
-        // F. Force Seek (User Action)
-        if (forceSeek) {
-            const current = player.getPlaybackQuality();
-            if (current !== desiredQuality) {
+            // 3. Force Seek to apply immediately (throttled to max 1 every 2s)
+            const now = Date.now();
+            if (forceSeek || (now - lastSeekTime > 2000)) {
                 const state = player.getPlayerState ? player.getPlayerState() : -1;
-                if (state >= 1 && state <= 3) {
+                // 1 = PLAYING, 2 = PAUSED. Don't seek if actively buffering (3)
+                if (state === 1 || state === 2) {
                     if (player.seekTo && player.getCurrentTime) {
-                        player.seekTo(player.getCurrentTime(), true);
+                        const ct = player.getCurrentTime();
+                        console.log('[YT Quality] Aggressively corrected quality to:', target);
+                        // Seeking slightly forward guarantees a re-buffer in HTML5 player
+                        player.seekTo(ct === 0 ? 0 : ct + 0.05, true);
+                        lastSeekTime = now;
                     }
                 }
             }
         }
-
-        return true;
     }
 
-    // --- 2. Loop Management ---
-    function startLoop() {
-        if (loopTimer) clearInterval(loopTimer);
-        loopTimer = setInterval(() => {
-            if (isActive && desiredQuality !== 'auto') {
-                enforce(false);
-            }
-        }, 500);
-    }
-
-    function shutdown() {
-        if (loopTimer) clearInterval(loopTimer);
-        loopTimer = null;
-        isActive = false;
-    }
-
-    // --- 3. Events ---
-    function bindEvents() {
-        if (!player) return;
-        if (player.addEventListener && !player._qcEvents) {
-            player.addEventListener('onStateChange', (s) => {
-                if (desiredQuality !== 'auto') enforce(false);
-            });
-            player.addEventListener('onPlaybackQualityChange', (e) => {
-                if (desiredQuality !== 'auto') enforce(false);
-            });
-            player._qcEvents = true;
-        }
-    }
-
-    // --- 4. Initialization (Hyper Fast) ---
-    function init() {
-        let attempts = 0;
-        if (initTimer) clearInterval(initTimer);
-
-        initTimer = setInterval(() => {
+    // Main Polling Loop
+    setInterval(() => {
+        if (!player) {
             player = document.getElementById('movie_player');
             if (player) {
-                // Try to enforce. 
-                // It will "Blind Preshot" immediately.
-                // It will only return TRUE when metadata is fully loaded.
-                const ready = enforce(false);
-
-                if (ready) {
-                    // console.log('[YT Quality] Init Ready.');
-                    clearInterval(initTimer);
-                }
+                hookPlayer(player);
+                applyQuality(true); // Force on first run
             }
-            attempts++;
-            if (attempts > 500) clearInterval(initTimer); // 10s (at 20ms)
-        }, 20); // 20ms Poll (Very Fast)
-    }
+        }
+        if (player) {
+            applyQuality(false);
+        }
+    }, 250); // High-frequency polling
 
-    init();
-
-    // --- 5. Navigation (SPA) ---
+    // Navigation hook
     window.addEventListener('yt-navigate-finish', () => {
-        shutdown();
-        player = null;
-        init();
+        player = null; // Will reconnect and re-verify in the next loop tick
     });
 
-    // --- 6. User Control ---
+    // Message Hook from content.js
     window.addEventListener('message', (event) => {
         if (event.source !== window) return;
         if (event.data && event.data.type === 'YT_EXT_QUALITY_UPDATE') {
-            desiredQuality = event.data.quality;
-            enforce(true);
+            window._ext_desired_quality = event.data.quality;
+            console.log('[YT Quality] Received update from UI:', window._ext_desired_quality);
+            applyQuality(true); // Force it immediately
         }
     });
 
